@@ -367,6 +367,10 @@
             },
             "targetHelper": {
                 "title": "Target Helper",
+                "blurApplied": {
+                    "name": "Blur Applied Damage Buttons",
+                    "hint": "Slightly blurs a target's damage buttons once damage has been applied to it."
+                },
                 "checks": {
                     "name": "Upgrade Checks Messages",
                     "hint": "Upgrades the simple inline save messages into something that can be used by the feature. Also adds more details to it."
@@ -382,6 +386,10 @@
                 "expend": {
                     "name": "Expend Ammo Button",
                     "hint": "Add a button in area related messages to expend ammunitions/grenades."
+                },
+                "mergeDamage": {
+                    "name": "Merge Damage Into Origin Message",
+                    "hint": "Instead of creating a separate chat message, rolling (or re-rolling) damage updates the spell/action card message directly, and applying damage adds an undoable entry to it as well."
                 },
                 "small": {
                     "name": "Small Damage Buttons",
@@ -1139,7 +1147,8 @@
                 "merge": "Merge with following damage message"
             },
             "damage": {
-                "toggle": "Toggle original damage buttons"
+                "toggle": "Toggle original damage buttons",
+                "undo": "Undo applied damage"
             },
             "drop": {
                 "added": "You have successfully added a save to the message.",

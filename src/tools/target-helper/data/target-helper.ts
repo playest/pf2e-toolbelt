@@ -7,6 +7,7 @@ import {
     TokenDocumentPF2e,
 } from "foundry-helpers";
 import {
+    AppliedResult,
     encodeTargetsData,
     SaveVariant,
     TargetAppliedDamage,
@@ -32,7 +33,10 @@ class TargetHelper {
     }
 
     get type(): toolbelt.targetHelper.TargetMessageType {
-        return this.#data.type;
+        // foundry-helpers's own ambient TargetMessageType (node_modules,
+        // can't edit) predates the "strike" type added alongside mergeDamage
+        // Strike support.
+        return this.#data.type as toolbelt.targetHelper.TargetMessageType;
     }
 
     get author(): foundry.utils.DocumentUUID | null {
@@ -109,7 +113,7 @@ class TargetHelper {
 
         return [...this.targets, ...this.splashTargets].filter((target) => {
             const actor = target.actor;
-            return actor?.getStatistic(statistic) && !actor.hasPlayerOwner && !this.saveVariant.saves[target.id];
+            return actor?.getStatistic(statistic) && !actor.hasPlayerOwner;
         });
     }
 
@@ -127,6 +131,10 @@ class TargetHelper {
 
     targetApplied(id: string): TargetAppliedDamage {
         return this.#data.applied[id] ?? {};
+    }
+
+    targetAppliedResults(id: string): AppliedResult[] {
+        return this.#data.appliedResults[id] ?? [];
     }
 
     encode(changes?: TargetsDataUpdates): TargetsDataSource {

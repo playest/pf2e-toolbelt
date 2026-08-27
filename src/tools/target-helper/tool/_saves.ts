@@ -98,8 +98,6 @@ async function rollSaves(
     const updates: Record<string, TargetSaveInstance> = {};
 
     const targetsRollsPromise = targets.map((target) => {
-        if (targetHelper.targetSave(target.id)) return;
-
         const statistic = target.actor?.getStatistic(dataSave.statistic);
         if (!statistic) return;
 

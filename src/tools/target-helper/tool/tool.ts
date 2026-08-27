@@ -29,18 +29,25 @@ import {
     isDamageMessage,
     prepareActionMessage,
     prepareAreaMessage,
+    isStrikeMessage,
     prepareCheckMessage,
     prepareDamageMessage,
     prepareSpellMessage,
+    prepareStrikeMessage,
     renderActionMessage,
     renderAreaMessage,
     renderCheckMessage,
     renderDamageMessage,
+    renderMergedActionButtons,
+    renderMergedSpellButtons,
+    renderMergedStrikeButtons,
     renderSpellMessage,
+    renderStrikeMessage,
     SaveDragData,
 } from ".";
 import {
     AppliedDamagesSource,
+    AppliedResult,
     encodeTargetsData,
     SaveVariants,
     TargetsAppliedDamagesSources,
@@ -54,6 +61,7 @@ import {
 } from "..";
 
 const COLORBLIND_CLASS = "pf2e-toolbelt-target-helper-save-colorblind";
+const NO_BLUR_APPLIED_CLASS = "pf2e-toolbelt-target-helper-no-blur-applied";
 const INLINE_CHECK_REGEX = /(data-pf2-check="[\w]+")/g;
 
 class TargetHelperTool extends ModuleTool<ToolSettings> {
@@ -156,6 +164,21 @@ class TargetHelperTool extends ModuleTool<ToolSettings> {
                 scope: "user",
                 config: false,
             },
+            {
+                key: "mergeDamage",
+                type: Boolean,
+                default: false,
+                scope: "world",
+            },
+            {
+                key: "blurApplied",
+                type: Boolean,
+                default: true,
+                scope: "user",
+                onChange: (value: boolean) => {
+                    document.body.classList.toggle(NO_BLUR_APPLIED_CLASS, !value);
+                },
+            },
         ];
     }
 
@@ -176,6 +199,7 @@ class TargetHelperTool extends ModuleTool<ToolSettings> {
         this.#messageRenderHTMLWrapper.toggle(this.settings.targets || this.settings.checks);
 
         document.body.classList.toggle(COLORBLIND_CLASS, this.settings.colorblind);
+        document.body.classList.toggle(NO_BLUR_APPLIED_CLASS, !this.settings.blurApplied);
         document.body.addEventListener("dragstart", this.#onDragStart.bind(this), true);
     }
 
@@ -221,7 +245,7 @@ class TargetHelperTool extends ModuleTool<ToolSettings> {
     }
 
     async #updateMessage(
-        { message, applied, expended, saves, variantId = "null" }: UpdateMessageOptions,
+        { message, applied, expended, revertResult, saves, variantId = "null" }: UpdateMessageOptions,
         _userId: string,
     ) {
         const data = this.getMessageData(message);
@@ -230,6 +254,18 @@ class TargetHelperTool extends ModuleTool<ToolSettings> {
         if (applied) {
             const udpate = { applied: this.#applyDamageUpdates(data, applied) };
             foundry.utils.mergeObject(data, udpate, { inplace: true });
+
+            if (applied.result) {
+                const existing = data.appliedResults[applied.targetId] ?? [];
+                data.appliedResults[applied.targetId] = [...existing, applied.result];
+            }
+        }
+
+        if (revertResult) {
+            const entry = data.appliedResults[revertResult.targetId]?.[revertResult.index];
+            if (entry) {
+                entry.reverted = true;
+            }
         }
 
         if (expended) {
@@ -403,7 +439,8 @@ class TargetHelperTool extends ModuleTool<ToolSettings> {
     }
 
     #onPreCreateChatMessage(message: ChatMessagePF2e) {
-        if (message.isCheckRoll) return;
+        const isStrike = isStrikeMessage(message);
+        if (message.isCheckRoll && !isStrike) return;
 
         const updates = {} as TargetsDataSource;
 
@@ -411,6 +448,8 @@ class TargetHelperTool extends ModuleTool<ToolSettings> {
             if (!prepareAreaMessage.call(this, message, updates)) return;
         } else if (isDamageMessage(message)) {
             if (!prepareDamageMessage.call(this, message, updates)) return;
+        } else if (isStrike) {
+            if (!prepareStrikeMessage.call(this, message, updates)) return;
         } else if (isSpellMessage(message)) {
             if (!prepareSpellMessage.call(this, message, updates)) return;
         } else if (
@@ -439,8 +478,18 @@ class TargetHelperTool extends ModuleTool<ToolSettings> {
             this.settings.checks && (await renderCheckMessage.call(this, message, html, data));
         } else if (data.type === "damage") {
             this.settings.targets && (await renderDamageMessage.call(this, message, html, data));
+
+            if (data.mergedType === "spell") {
+                await renderMergedSpellButtons.call(this, message, html, data);
+            } else if (data.mergedType === "action") {
+                await renderMergedActionButtons.call(this, message, html, data);
+            } else if (data.mergedType === "strike") {
+                await renderMergedStrikeButtons.call(this, message, html, data);
+            }
         } else if (data.type === "spell") {
             this.settings.targets && (await renderSpellMessage.call(this, message, html, data));
+        } else if (data.type === "strike") {
+            this.settings.targets && (await renderStrikeMessage.call(this, message, html, data));
         }
     }
 }
@@ -448,11 +497,13 @@ class TargetHelperTool extends ModuleTool<ToolSettings> {
 const targetHelperTool = new TargetHelperTool();
 
 type ToolSettings = {
+    blurApplied: boolean;
     checks: boolean;
     colorblind: boolean;
     dismissTemplate: boolean;
     enabled: boolean;
     expend: boolean;
+    mergeDamage: boolean;
     small: boolean;
     targets: boolean;
     template: boolean;
@@ -462,6 +513,7 @@ type UpdateMessageOptions = {
     applied?: UpdateMessageApplied;
     expended?: number;
     message: ChatMessagePF2e;
+    revertResult?: RevertAppliedResult;
     saves?: Record<string, TargetSaveInstanceSource>;
     variantId?: string;
 };
@@ -469,6 +521,12 @@ type UpdateMessageOptions = {
 type UpdateMessageApplied = {
     targetId: string;
     rollIndex: number;
+    result?: AppliedResult;
+};
+
+type RevertAppliedResult = {
+    targetId: string;
+    index: number;
 };
 
 type TemplateDialogData = {

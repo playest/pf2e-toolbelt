@@ -15,6 +15,7 @@ import {
     createRollNPCSavesBtn,
     createSetTargetsBtn,
     isMessageOwner,
+    mergeDamageRollIntoOrigin,
     TargetHelperTool,
 } from ".";
 import { SaveVariantSource, SaveVariantsSource, TargetHelper, TargetsData, TargetsDataSource } from "..";
@@ -93,6 +94,40 @@ async function renderSpellMessage(
     );
 }
 
+/**
+ * once a damage roll has been merged into this message (mergeDamage
+ * setting), its flagged type flips to "damage" so the per-target apply-
+ * damage rendering (renderDamageMessage) takes over - but that leaves the
+ * origin card's own buttons (Set Targets, Roll NPC Saves, the Save DC/Roll
+ * Damage wrapping), added below, never reattached on subsequent re-renders
+ * (e.g. toggling the dice breakdown), since renderSpellMessage no longer
+ * runs for a "damage"-typed message. This re-applies that same logic to the
+ * flavor-hosted card instead of message-content.
+ */
+async function renderMergedSpellButtons(
+    this: TargetHelperTool,
+    message: ChatMessagePF2e,
+    html: HTMLElement,
+    data: TargetsData,
+) {
+    const flavorCard = htmlQuery(html, ".message-header .flavor-text");
+    if (!flavorCard) return;
+
+    const targetHelper = new TargetHelper(data);
+    const item = await targetHelper.getItem(message);
+    if (!item || !item.isOfType("spell", "weapon", "melee")) return;
+
+    return renderSpellCardLikeMessage.call(
+        this,
+        message,
+        flavorCard,
+        targetHelper,
+        item,
+        `.card-buttons [data-action="spell-save"]`,
+        `.card-buttons [data-action="spell-damage"]`,
+    );
+}
+
 async function renderSpellCardLikeMessage(
     this: TargetHelperTool,
     message: ChatMessagePF2e,
@@ -105,7 +140,9 @@ async function renderSpellCardLikeMessage(
     const save = data.saveVariant;
     if (!save) return;
 
-    await addTargetsHeaders.call(this, message, data, msgContent);
+    if (data.type !== "damage") {
+        await addTargetsHeaders.call(this, message, data, msgContent);
+    }
 
     const saveBtn = htmlQuery(msgContent, saveBtnSelector);
     if (!(saveBtn instanceof HTMLButtonElement)) return;
@@ -146,7 +183,23 @@ async function renderSpellCardLikeMessage(
                 type: "damage",
                 item: data.itemUUID ?? item.uuid,
                 saveVariants: _replace({ null: save }),
+                mergedType: this.settings.mergeDamage ? "spell" : null,
             });
+
+            if (this.settings.mergeDamage) {
+                registerUpstreamHook(
+                    "preCreateChatMessage",
+                    (damageMessage: ChatMessagePF2e) => {
+                        // fold the about-to-be-created damage message into
+                        // this one instead of letting it exist on its own
+                        mergeDamageRollIntoOrigin.call(this, message, damageMessage, cached);
+                        return false;
+                    },
+                    true,
+                );
+
+                return;
+            }
 
             registerUpstreamHook(
                 "preCreateChatMessage",
@@ -171,4 +224,10 @@ function getMessageSpell(message: ChatMessagePF2e): SpellPF2e<ActorPF2e> | null 
     return item.isOfType("spell") ? item : item.isOfType("consumable") ? item.embeddedSpell : null;
 }
 
-export { getSpellSaveVariants, prepareSpellMessage, renderSpellCardLikeMessage, renderSpellMessage };
+export {
+    getSpellSaveVariants,
+    prepareSpellMessage,
+    renderMergedSpellButtons,
+    renderSpellCardLikeMessage,
+    renderSpellMessage,
+};

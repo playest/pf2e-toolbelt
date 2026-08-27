@@ -1,5 +1,7 @@
 import {
+    ActorPF2e,
     addListenerAll,
+    AppliedDamageFlag,
     ChatMessagePF2e,
     createHTMLElement,
     DamageDamageContextFlag,
@@ -14,12 +16,14 @@ import {
     htmlQueryAll,
     isInstanceOf,
     R,
+    registerUpstreamHook,
     removeIndexFromArray,
     SYSTEM,
     TokenDocumentPF2e,
 } from "foundry-helpers";
 import { extractEphemeralEffects } from "foundry-helpers/dist";
 import {
+    AppliedResult,
     createAreaExpendBtn,
     createRollNPCSavesBtn,
     createSetTargetsBtn,
@@ -276,9 +280,69 @@ async function renderDamageMessage(
 
             row.append(clone);
         }
+
+        const appliedResults = targetHelper.targetAppliedResults(target.id);
+        if (appliedResults.length) {
+            renderAppliedResults.call(this, row, message, target.id, appliedResults);
+        }
     }
 
     msgContent.append(rowsWrapper);
+}
+
+function renderAppliedResults(
+    this: TargetHelperTool,
+    row: HTMLElement,
+    message: ChatMessagePF2e,
+    targetId: string,
+    results: AppliedResult[],
+) {
+    const wrapper = createHTMLElement("div", {
+        classes: ["pf2e-toolbelt-target-appliedResults"],
+    });
+
+    results.forEach((result, index) => {
+        const resultRow = createHTMLElement("div", {
+            classes: ["pf2e-toolbelt-target-appliedResult", ...(result.reverted ? ["reverted"] : [])],
+            content: result.content,
+        });
+
+        if (!result.reverted) {
+            const undoBtn = createHTMLElement("button", {
+                classes: ["pf2e-toolbelt-target-undoApplied"],
+                content: `<i class="fa-solid fa-arrow-rotate-left"></i>`,
+            });
+
+            undoBtn.title = this.localize("damage.undo");
+            undoBtn.addEventListener("click", () => {
+                undoAppliedResult.call(this, message, targetId, index, result);
+            });
+
+            resultRow.append(undoBtn);
+        }
+
+        wrapper.append(resultRow);
+    });
+
+    row.append(wrapper);
+}
+
+async function undoAppliedResult(
+    this: TargetHelperTool,
+    message: ChatMessagePF2e,
+    targetId: string,
+    index: number,
+    result: AppliedResult,
+) {
+    const appliedDamage = result.appliedDamage as unknown as AppliedDamageFlag;
+    const actor = fromUuidSync<ActorPF2e>(appliedDamage.uuid, { strict: false });
+
+    await actor?.undoDamage(appliedDamage);
+
+    this.updateMessageEmitable.call({
+        message,
+        revertResult: { targetId, index },
+    });
 }
 
 function createDamageToggleBtn(this: TargetHelperTool, rows: HTMLElement[]): HTMLElement {
@@ -381,6 +445,12 @@ async function applyDamageFromMessage(
         ? messageItem.getRollOptions("item")
         : [];
 
+    // ADDED BY MODULE: captured, if mergeDamage is enabled, from the
+    // "damage-taken" message core is about to create below - cancelled
+    // before it's persisted, and folded into this message's own
+    // appliedResults instead so its own revert button stays usable inline.
+    let capturedResult: AppliedResult | undefined;
+
     for (const token of tokens) {
         if (!token.actor) continue;
         // Add roll option for ally/enemy status
@@ -413,6 +483,41 @@ async function applyDamageFromMessage(
             ...contextClone.getSelfRollOptions(),
         ]);
 
+        // ADDED BY MODULE
+        if (this.settings.mergeDamage) {
+            registerUpstreamHook(
+                "preCreateChatMessage",
+                (createdMessage: ChatMessagePF2e) => {
+                    const createdContext = createdMessage.flags[SYSTEM.id]?.context;
+                    if (createdContext?.type !== "damage-taken") return;
+
+                    const appliedDamage = createdMessage.flags[SYSTEM.id]?.appliedDamage as
+                        | AppliedDamageFlag
+                        | undefined;
+                    if (!appliedDamage) return;
+
+                    // core's own "damage-taken" content bakes in a
+                    // `.revert-damage` button of its own, but since this
+                    // message is never actually created/rendered, that
+                    // button has no listener bound and is dead weight - we
+                    // render our own undo button instead, so only keep the
+                    // human-readable statement text.
+                    const wrapper = createHTMLElement("div", { content: createdMessage.content });
+                    const statements = wrapper.querySelector(".statements");
+
+                    capturedResult = {
+                        content: statements?.outerHTML ?? createdMessage.content,
+                        flavor: createdMessage.flavor ?? "",
+                        appliedDamage: appliedDamage as unknown as Record<string, unknown>,
+                        reverted: false,
+                    };
+
+                    return false;
+                },
+                true,
+            );
+        }
+
         await contextClone.applyDamage({
             damage,
             token,
@@ -431,6 +536,7 @@ async function applyDamageFromMessage(
         applied: {
             rollIndex,
             targetId: token.id,
+            result: capturedResult,
         },
     });
 }

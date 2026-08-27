@@ -1,5 +1,10 @@
 .chat-message {
-    .message-content {
+    // also matches the flavor-hosted card of a merged message (mergeDamage
+    // setting) - its origin card's own Save DC/Roll Damage buttons live
+    // there instead of in message-content, but need the exact same flex-row
+    // treatment (Set Targets/Roll NPC Saves flanking Save DC).
+    .message-content,
+    .message-header .flavor-text {
         .card-buttons,
         .message-buttons {
             .pf2e-toolbelt-target-buttons {
@@ -355,6 +360,149 @@
             }
         }
     }
+
+    .message-content .pf2e-toolbelt-target-targetRows .target-row .pf2e-toolbelt-target-appliedResults {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin-top: 2px;
+
+        .pf2e-toolbelt-target-appliedResult {
+            display: flex;
+            align-items: center;
+            gap: 0.3em;
+            font-size: 0.9em;
+            opacity: 0.85;
+
+            &.reverted {
+                opacity: 0.5;
+                text-decoration: line-through;
+
+                // pf2e's own ".statements" span resets its own
+                // text-decoration, which stops our line-through from
+                // rendering through it - force it back on every descendant.
+                * {
+                    text-decoration: line-through !important;
+                }
+            }
+
+            > * {
+                flex: 1;
+            }
+
+            .pf2e-toolbelt-target-undoApplied {
+                flex: 0 0 auto;
+                // this button never picked up Foundry's own appearance:none
+                // reset that other custom buttons in this file rely on, so
+                // the native OS button chrome enforced its own ~32px
+                // min-height regardless of width/height below.
+                appearance: none;
+                -webkit-appearance: none;
+                min-height: revert;
+                width: 1.2em;
+                height: 1.2em;
+                padding: 0;
+                line-height: 1;
+
+                i {
+                    font-size: 0.7em;
+                }
+            }
+        }
+    }
+
+    // when a damage roll has been merged into its origin card (mergeDamage
+    // setting - see renderDamageMessage, which adds this class to the
+    // message root), the card's own content moves into flavor to make room
+    // for the roll widget. flavor-text is styled as a de-emphasized subtitle
+    // (font-size: var(--font-size-12), color: var(--color-dark-4)) while
+    // message-content uses the full 14px/1.25/--color-dark-1 - without this
+    // override the merged card visibly shrinks and grays out compared to a
+    // normal, unmerged card.
+    &.pf2e-toolbelt-damage .message-header .flavor-text {
+        color: var(--color-dark-1);
+        font-size: var(--font-size-14);
+        line-height: 1.25;
+        // message-content carries its own base 2px top padding that
+        // flavor-text (a plain inline span, never meant to hold a full
+        // card) never had - without it the whole card sits 2px higher than
+        // a normal, unmerged card.
+        padding: 2px 0 4px 0;
+        margin: 0;
+
+        // same story for the gap between stacked footer buttons (eg. the
+        // space between "Save DC ..." and "Roll Damage") - pf2e.css lays
+        // out .card-buttons/.message-buttons as a column flex with its own
+        // gap, scoped to .message-content, so it's missing here.
+        .card-buttons,
+        .message-buttons {
+            display: flex;
+            flex-basis: 100%;
+            flex-direction: column;
+            gap: 0.25rem;
+
+            // eg. a Strike card's "Damage"/"Critical" row - pf2e lays
+            // those out side by side, not stacked.
+            &.horizontal {
+                flex-direction: row;
+            }
+        }
+
+        // pf2e's own card CSS stretches its footer buttons (eg. "Roll
+        // Damage") to fill the row via nested flex containers
+        // (.owner-buttons > .spell-button > button, each a flex item of its
+        // parent) only when scoped under .message-content - hosted here in
+        // flavor instead, none of it matches, so the button falls back to
+        // shrink-to-fit (content) width.
+        .owner-buttons {
+            display: flex;
+            flex-basis: 100%;
+            flex-direction: column;
+            gap: 0.25rem;
+
+            .spell-button {
+                display: flex;
+                gap: 0.25rem;
+
+                > button {
+                    flex-basis: 0;
+                    flex-grow: 2;
+                    white-space: nowrap;
+                }
+            }
+        }
+
+        // pf2e.css scopes all of its own card paragraph spacing via
+        // ".chat-message > .message-content > .description p" / "... >
+        // .chat-card .card-content p" (direct-child combinators) - none of
+        // it matches here since the card lives under .message-header
+        // .flavor-text instead, so paragraphs fall back to the generic
+        // "p { margin: 0.5rem 0 }" reset. Mirroring pf2e's own two rules
+        // (general paragraph spacing, then the tighter hanging-indent
+        // layout for "Label value" lines like Range/Targets/Defense).
+        .description p,
+        .chat-card .card-content p {
+            margin: var(--space-4) 0;
+        }
+
+        .description p.item-block-line,
+        .chat-card .card-content p.item-block-line {
+            line-height: 1.25rem;
+            margin: 0;
+            padding-left: 14px;
+            text-indent: -14px;
+
+            // the very first line (eg. "Range ...") collapses its own
+            // margin-top against its ancestors differently here than under
+            // .message-content (measured 1px shorter overall) - this is a
+            // margin-collapse side effect of the different parent chain,
+            // not an authored pf2e rule, but nudging it back by the same
+            // 1px matches the default height exactly.
+            &:first-child {
+                margin-top: 1px;
+            }
+        }
+    }
 }
 
 body.pf2e-toolbelt-target-helper-save-colorblind {
@@ -497,4 +645,11 @@ body.pf2e-toolbelt-target-helper-save-colorblind {
             padding: 0;
         }
     }
+}
+
+body.pf2e-toolbelt-target-helper-no-blur-applied .chat-message .damage-application.applied button {
+    // needs !important: the blur-on rule is nested deeper (more classes)
+    // inside .chat-message, so it otherwise wins on specificity regardless
+    // of this rule's own body/chat-message prefix.
+    filter: none !important;
 }

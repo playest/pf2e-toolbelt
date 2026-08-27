@@ -11,6 +11,7 @@ import {
     createSetTargetsBtn,
     getSaveLinkData,
     isMessageOwner,
+    mergeDamageRollIntoOrigin,
     onChatMessageDrop,
     TargetHelperTool,
 } from ".";
@@ -61,6 +62,40 @@ async function renderActionMessage(
 
     if (!hasSave) return;
 
+    return addActionCardButtons.call(this, message, msgContent, targetHelper, data);
+}
+
+/**
+ * once a damage roll has been merged into this message (mergeDamage
+ * setting), its flagged type flips to "damage" so the per-target apply-
+ * damage rendering (renderDamageMessage) takes over - but that leaves the
+ * origin card's own footer buttons (Set Targets, Roll NPC Saves) and the
+ * inline damage-link listener, added below, never reattached on subsequent
+ * re-renders (e.g. toggling the dice breakdown), since renderActionMessage
+ * no longer runs for a "damage"-typed message. This re-applies that same
+ * logic to the flavor-hosted card instead of message-content.
+ */
+async function renderMergedActionButtons(
+    this: TargetHelperTool,
+    message: ChatMessagePF2e,
+    html: HTMLElement,
+    data: TargetsData,
+) {
+    const flavorCard = htmlQuery(html, ".message-header .flavor-text");
+    if (!flavorCard || !isMessageOwner(message)) return;
+
+    const targetHelper = new TargetHelper(data);
+
+    return addActionCardButtons.call(this, message, flavorCard, targetHelper, data);
+}
+
+async function addActionCardButtons(
+    this: TargetHelperTool,
+    message: ChatMessagePF2e,
+    msgContent: HTMLElement,
+    targetHelper: TargetHelper,
+    data: TargetsData,
+) {
     const chatCard = htmlQuery(msgContent, ".chat-card");
     if (!chatCard) return;
 
@@ -94,7 +129,26 @@ async function renderActionMessage(
             "click",
             (_event) => {
                 // we cache the data & change its type
-                const cached = targetHelper.encode({ type: "damage" });
+                const cached = targetHelper.encode({
+                    type: "damage",
+                    mergedType: this.settings.mergeDamage ? "action" : null,
+                });
+
+                if (this.settings.mergeDamage) {
+                    registerUpstreamHook(
+                        "preCreateChatMessage",
+                        (damageMessage: ChatMessagePF2e) => {
+                            // fold the about-to-be-created damage message
+                            // into this one instead of letting it exist on
+                            // its own
+                            mergeDamageRollIntoOrigin.call(this, message, damageMessage, cached);
+                            return false;
+                        },
+                        true,
+                    );
+
+                    return;
+                }
 
                 registerUpstreamHook(
                     "preCreateChatMessage",
@@ -113,4 +167,4 @@ async function renderActionMessage(
     }
 }
 
-export { prepareActionMessage, renderActionMessage };
+export { prepareActionMessage, renderActionMessage, renderMergedActionButtons };

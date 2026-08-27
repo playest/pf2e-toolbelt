@@ -1,5 +1,6 @@
 export * from "./_utils";
 export * from "./_buttons";
+export * from "./_merge";
 export * from "./_saves";
 export * from "./_targets";
 export * from "./action";
@@ -8,4 +9,5 @@ export * from "./area";
 export * from "./check";
 export * from "./damage";
 export * from "./spell";
+export * from "./strike";
 export * from "./tool";
