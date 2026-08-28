@@ -122,7 +122,7 @@ async function renderDamageMessage(
     if (!msgContent) return;
 
     const isOwner = isMessageOwner(message);
-    const targetHelper = new TargetHelper(data);
+    const targetHelper = new TargetHelper(data, null, this.settings.unlimitedReroll);
     const hasTargets = targetHelper.hasTargets;
     const hasSplashTargets = targetHelper.hasSplashTargets;
     const isArea = !!targetHelper.area;
@@ -483,39 +483,46 @@ async function applyDamageFromMessage(
             ...contextClone.getSelfRollOptions(),
         ]);
 
-        // ADDED BY MODULE
+        // ADDED BY MODULE: a plain Hooks.once here would be stolen by the
+        // first preCreateChatMessage to fire, matching or not (eg. another
+        // token's own damage-taken message if applyDamage is called again
+        // for a different target before this one resolves, or any unrelated
+        // message created in between) - so this stays registered (Hooks.on,
+        // manually removed) until it actually sees the damage-taken message
+        // for THIS token, identified by appliedDamage.uuid, and is cleaned
+        // up after the await below regardless, in case applyDamage never
+        // produced one (eg. damage fully negated).
+        let hookId: number | undefined;
+
         if (this.settings.mergeDamage) {
-            registerUpstreamHook(
-                "preCreateChatMessage",
-                (createdMessage: ChatMessagePF2e) => {
-                    const createdContext = createdMessage.flags[SYSTEM.id]?.context;
-                    if (createdContext?.type !== "damage-taken") return;
+            hookId = registerUpstreamHook("preCreateChatMessage", (createdMessage: ChatMessagePF2e) => {
+                const createdContext = createdMessage.flags[SYSTEM.id]?.context;
+                if (createdContext?.type !== "damage-taken") return;
 
-                    const appliedDamage = createdMessage.flags[SYSTEM.id]?.appliedDamage as
-                        | AppliedDamageFlag
-                        | undefined;
-                    if (!appliedDamage) return;
+                const appliedDamage = createdMessage.flags[SYSTEM.id]?.appliedDamage as
+                    | AppliedDamageFlag
+                    | undefined;
+                if (!appliedDamage || appliedDamage.uuid !== token.actor?.uuid) return;
 
-                    // core's own "damage-taken" content bakes in a
-                    // `.revert-damage` button of its own, but since this
-                    // message is never actually created/rendered, that
-                    // button has no listener bound and is dead weight - we
-                    // render our own undo button instead, so only keep the
-                    // human-readable statement text.
-                    const wrapper = createHTMLElement("div", { content: createdMessage.content });
-                    const statements = wrapper.querySelector(".statements");
+                // core's own "damage-taken" content bakes in a
+                // `.revert-damage` button of its own, but since this
+                // message is never actually created/rendered, that
+                // button has no listener bound and is dead weight - we
+                // render our own undo button instead, so only keep the
+                // human-readable statement text.
+                const wrapper = createHTMLElement("div", { content: createdMessage.content });
+                const statements = wrapper.querySelector(".statements");
 
-                    capturedResult = {
-                        content: statements?.outerHTML ?? createdMessage.content,
-                        flavor: createdMessage.flavor ?? "",
-                        appliedDamage: appliedDamage as unknown as Record<string, unknown>,
-                        reverted: false,
-                    };
+                capturedResult = {
+                    content: statements?.outerHTML ?? createdMessage.content,
+                    flavor: createdMessage.flavor ?? "",
+                    appliedDamage: appliedDamage as unknown as Record<string, unknown>,
+                    reverted: false,
+                };
 
-                    return false;
-                },
-                true,
-            );
+                Hooks.off("preCreateChatMessage", hookId!);
+                return false;
+            });
         }
 
         await contextClone.applyDamage({
@@ -527,6 +534,10 @@ async function applyDamageFromMessage(
             shieldBlockRequest,
             outcome: context?.outcome,
         });
+
+        if (hookId !== undefined) {
+            Hooks.off("preCreateChatMessage", hookId);
+        }
     }
     toggleOffShieldBlock(message.id);
 

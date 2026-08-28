@@ -171,6 +171,12 @@ class TargetHelperTool extends ModuleTool<ToolSettings> {
                 scope: "world",
             },
             {
+                key: "unlimitedReroll",
+                type: Boolean,
+                default: false,
+                scope: "world",
+            },
+            {
                 key: "blurApplied",
                 type: Boolean,
                 default: true,
@@ -504,6 +510,7 @@ type ToolSettings = {
     enabled: boolean;
     expend: boolean;
     mergeDamage: boolean;
+    unlimitedReroll: boolean;
     small: boolean;
     targets: boolean;
     template: boolean;

@@ -49,7 +49,7 @@ async function renderActionMessage(
     const msgContent = htmlQuery(html, ".message-content");
     if (!msgContent) return;
 
-    const targetHelper = new TargetHelper(data);
+    const targetHelper = new TargetHelper(data, null, this.settings.unlimitedReroll);
     const hasSave = targetHelper.hasSave;
 
     if (hasSave) {
@@ -84,7 +84,7 @@ async function renderMergedActionButtons(
     const flavorCard = htmlQuery(html, ".message-header .flavor-text");
     if (!flavorCard || !isMessageOwner(message)) return;
 
-    const targetHelper = new TargetHelper(data);
+    const targetHelper = new TargetHelper(data, null, this.settings.unlimitedReroll);
 
     return addActionCardButtons.call(this, message, flavorCard, targetHelper, data);
 }

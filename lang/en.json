@@ -395,6 +395,10 @@
                     "name": "Small Damage Buttons",
                     "hint": "Reduce the size of damage buttons for the extra targets."
                 },
+                "unlimitedReroll": {
+                    "name": "Allow Unlimited Save Rerolls",
+                    "hint": "Lets the \"Roll NPC Saves\" button keep re-rolling and overwriting a target's save even after it already has one recorded, and lets the per-target reroll button be used more than once instead of only the first time."
+                },
                 "targets": {
                     "name": "Add Targets to Messages",
                     "hint": "Will add extra targets to chat messages where damage can be applied and saves can be rolled."

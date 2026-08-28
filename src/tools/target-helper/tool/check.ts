@@ -90,7 +90,7 @@ async function renderCheckMessage(
     const link = htmlQuery(msgContent, "a");
     if (!msgContent || !link) return;
 
-    const targetHelper = new TargetHelper(data);
+    const targetHelper = new TargetHelper(data, null, this.settings.unlimitedReroll);
     if (!targetHelper.hasSave) return;
 
     const isOwner = isMessageOwner(message);

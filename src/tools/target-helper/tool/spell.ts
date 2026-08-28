@@ -81,7 +81,7 @@ async function renderSpellMessage(
     if (!msgContent || !spell) return;
     if (spell.hasVariants && !spell.variantId) return;
 
-    const targetHelper = new TargetHelper(data, spell.variantId);
+    const targetHelper = new TargetHelper(data, spell.variantId, this.settings.unlimitedReroll);
 
     return renderSpellCardLikeMessage.call(
         this,
@@ -113,7 +113,7 @@ async function renderMergedSpellButtons(
     const flavorCard = htmlQuery(html, ".message-header .flavor-text");
     if (!flavorCard) return;
 
-    const targetHelper = new TargetHelper(data);
+    const targetHelper = new TargetHelper(data, null, this.settings.unlimitedReroll);
     const item = await targetHelper.getItem(message);
     if (!item || !item.isOfType("spell", "weapon", "melee")) return;
 

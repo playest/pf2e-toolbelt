@@ -54,7 +54,7 @@ async function renderAreaMessage(
     const msgContent = htmlQuery(html, ".message-content");
     if (!msgContent || !isValidItem(item)) return;
 
-    const targetHelper = new TargetHelper(data);
+    const targetHelper = new TargetHelper(data, null, this.settings.unlimitedReroll);
     const expendBtn = createAreaExpendBtn.call(this, message, targetHelper);
 
     if (expendBtn) {

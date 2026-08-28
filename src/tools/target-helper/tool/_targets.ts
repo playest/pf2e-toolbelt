@@ -200,7 +200,7 @@ async function getTargetRowData(
 
         const isPrivate = targetSave?.private && !hasPlayerOwner;
         const canSeeResult = isGM || !isPrivate;
-        const canReroll = targetSave && !targetSave.rerolled;
+        const canReroll = targetSave && (!targetSave.rerolled || this.settings.unlimitedReroll);
 
         const significantList = foundry.utils.deepClone(targetSave?.significantModifiers) ?? [];
         const significantModifier = (() => {

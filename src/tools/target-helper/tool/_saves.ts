@@ -188,7 +188,7 @@ async function rerollSave(
     const dataSave = targetHelper.saveVariant;
     const actor = target.actor;
     const targetSave = targetHelper.targetSave(target.id);
-    if (!dataSave || !actor || !targetSave || targetSave.rerolled) return;
+    if (!dataSave || !actor || !targetSave || (targetSave.rerolled && !this.settings.unlimitedReroll)) return;
 
     const rerolls = R.entries(REROLLS);
     const isCharacter = actor.isOfType("character");

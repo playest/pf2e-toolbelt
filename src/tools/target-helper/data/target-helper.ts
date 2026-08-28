@@ -21,11 +21,13 @@ class TargetHelper {
     #data: TargetsData;
     #isGM: boolean;
     #variantId: string;
+    #allowReroll: boolean;
 
-    constructor(data: TargetsData, variantId: string | null = null) {
+    constructor(data: TargetsData, variantId: string | null = null, allowReroll = false) {
         this.#data = data;
         this.#isGM = game.user.isGM;
         this.#variantId = String(variantId);
+        this.#allowReroll = allowReroll;
     }
 
     get variantId(): string {
@@ -113,7 +115,11 @@ class TargetHelper {
 
         return [...this.targets, ...this.splashTargets].filter((target) => {
             const actor = target.actor;
-            return actor?.getStatistic(statistic) && !actor.hasPlayerOwner;
+            return (
+                actor?.getStatistic(statistic) &&
+                !actor.hasPlayerOwner &&
+                (this.#allowReroll || !this.saveVariant.saves[target.id])
+            );
         });
     }
 
